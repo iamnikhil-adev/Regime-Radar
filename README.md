@@ -1,47 +1,113 @@
-# Regime Radar
+<p align="center"><img src="docs/img/banner.svg" alt="Regime Radar: what kind of market are we in today?" width="100%"></p>
 
-**A daily market-regime dashboard for the Indian market, built with Python, DuckDB SQL, scikit-learn and Streamlit.**
+<p align="center">
+<img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-0F3D2E?style=flat-square">
+<img alt="DuckDB" src="https://img.shields.io/badge/features-DuckDB%20SQL-5B6CFF?style=flat-square">
+<img alt="scikit-learn" src="https://img.shields.io/badge/model-Gaussian%20mixture-0F7A5A?style=flat-square">
+<img alt="Streamlit" src="https://img.shields.io/badge/app-Streamlit-E5007D?style=flat-square">
+<img alt="Tests" src="https://img.shields.io/badge/tests-9%20passing-0F3D2E?style=flat-square">
+<a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-5B6CFF?style=flat-square"></a>
+</p>
 
-Regime Radar studies the market's changing behaviour by grouping historical trading days into four interpretable regimes. It combines price trends, volatility, India VIX, currency movements and cross-market relationships to provide context for the current Nifty 50 environment.
+**Regime Radar reads the Indian market's mood every day.** It pulls free market data, builds features with SQL window functions, sorts every trading day into one of four regimes, and then checks, honestly, what Nifty 50 did next.
 
-The project also evaluates what happened after each regime in a strictly out-of-sample period. The goal is to explore market behaviour transparently—not to generate buy/sell calls or claim a predictive trading edge.
+> Educational project. Not investment advice. The backtest shows a rebound pattern, not a trading edge.
 
----
+<p align="center"><img src="docs/img/today.png" alt="The Today view: the latest regime, a confidence ring and six key numbers" width="100%"></p>
 
-## What it does
+<p align="center"><img src="docs/img/splash.gif" alt="The splash screen: five bars rise, then the name and credit appear" width="520"><br><sub>The splash screen on load.</sub></p>
 
-- **Daily market snapshot** — identifies the latest Nifty 50 regime and shows the model's assignment confidence.
-- **Plain-English context** — explains recent Nifty returns, volatility, drawdown, India VIX and USD/INR movement.
-- **Historical regime map** — overlays regime periods on the Nifty 50 history.
-- **Cross-market correlations** — tracks rolling relationships between Nifty and USD/INR, and Nifty and the S&P 500.
-- **Out-of-sample analysis** — compares Nifty forward returns over 5 and 20 trading days across regimes against the all-days baseline.
-- **Data checks** — flags unusually large daily price moves and cross-checks recent USD/INR data against ECB reference rates where available.
-- **Automated refresh** — a GitHub Actions workflow checks for updated market data on weekdays and commits changed data and generated warnings.
+## At a glance
 
-## Market regimes
-
-The model groups days into four labels based on the average characteristics of each cluster:
-
-| Regime | Plain-English interpretation |
+| | |
 | --- | --- |
-| Calm uptrend | Prices drifting up with relatively low volatility. |
-| Choppy / transition | Mixed signals; the market is between moods. |
-| Grinding down | Prices slipping, with some market stress. |
-| High-volatility stress | Large swings and elevated volatility. |
+| **Trading days classified** | 4,103 (5 Apr 2010 to 16 Dec 2026) |
+| **Price rows stored** | 38,031 across 9 series |
+| **Features per day** | 8, all from DuckDB window functions |
+| **Regimes** | 4, fitted on 2010-2018 only |
+| **Out-of-sample days** | everything after 31 Dec 2018 |
+| **Latest reading (16 Dec 2026)** | Choppy / transition, 70% sure |
+| **Tests** | 9, including a no-look-ahead check |
 
-These labels are descriptive summaries of clusters learned during the training period. A label is not a forecast, and an individual day may not match every part of its regime's typical profile.
+*Numbers are from the latest run of the model and move as new data arrives.*
 
-## Dashboard
+## How it works
 
-The Streamlit app is organised into five views:
+```mermaid
+flowchart LR
+    A[Yahoo Finance<br/>9 daily series] --> B{Validate}
+    B -->|drop bad rows<br/>flag jumps over 25%| C[(prices.parquet)]
+    F[ECB rates via Frankfurter] -.cross-check USD/INR.-> B
+    C --> D[DuckDB SQL<br/>8 rolling features]
+    D --> E[Gaussian mixture<br/>fitted on 2010 to 2018]
+    E --> G[Name the 4 regimes<br/>by fixed rules]
+    G --> H[Out-of-sample backtest<br/>bootstrap 90% interval]
+    G --> I[Streamlit dashboard]
+    H --> I
+    J[GitHub Actions<br/>weekday refresh] --> A
+```
 
-| View | What you'll find |
-| --- | --- |
-| **Today** | Latest regime, assignment confidence, key market metrics and a plain-English summary. |
-| **History** | Nifty 50 history with coloured regime periods and an interactive date range. |
-| **Correlations** | Rolling 60-day Nifty/USD-INR and Nifty/S&P 500 correlations. |
-| **Backtest** | Forward 5- and 20-trading-day returns by regime, compared with the all-days average. |
-| **Method & limits** | Data, feature engineering, model choices and known limitations. |
+### How regimes get their names
+
+Cluster numbers are random, so names come from each cluster's average, checked in this order:
+
+```mermaid
+flowchart TD
+    S[4 clusters, training-period averages] --> R1{Highest volatility?}
+    R1 -->|yes| N1[High-volatility stress]
+    R1 -->|no| R2{Lowest volatility<br/>and positive 20-day return?}
+    R2 -->|yes| N2[Calm uptrend]
+    R2 -->|no| R3{Most negative<br/>20-day return?}
+    R3 -->|yes| N3[Grinding down]
+    R3 -->|no| N4[Choppy / transition]
+```
+
+If a rule cannot decide (a tie), the model falls back to generic names rather than guess.
+
+## The four regimes
+
+| Regime | What it means | Days | Share |
+| --- | --- | ---: | ---: |
+| 🟢 **Calm uptrend** | Prices drifting up with low volatility. | 1,441 | 35% |
+| ⚪ **Choppy / transition** | Mixed signals. The market is between moods. | 568 | 14% |
+| 🔵 **Grinding down** | Soft and uneasy: prices slipping, some stress. | 1,617 | 39% |
+| 🔴 **High-volatility stress** | Big swings and high fear. | 477 | 12% |
+
+A label describes the average of its group, not every day in it. On a given day the label can look odd next to the raw numbers, which is why the dashboard shows both.
+
+## The dashboard
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/history.png" alt="History: Nifty 50 with regime shading"><br><b>History.</b> Nifty 50 since 2010, shaded by regime, with a range slider.</td>
+<td width="50%"><img src="docs/img/correlations.png" alt="Correlations: rolling 60-day lines"><br><b>Correlations.</b> How closely Nifty moves with USD/INR and the S&amp;P 500.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/backtest.png" alt="Backtest table"><br><b>Backtest.</b> What happened after each regime, against all days.</td>
+<td width="50%"><img src="docs/img/method.png" alt="Method and limits"><br><b>Method &amp; limits.</b> Six plain-English cards on how it works.</td>
+</tr>
+</table>
+
+Light theme, a left rail on desktop that becomes a top bar on phones, a splash screen, and motion that switches off for anyone who prefers reduced motion.
+
+<p align="center"><img src="docs/img/mobile.png" alt="The dashboard on a phone" width="260"></p>
+
+## What the backtest found
+
+Only days after 31 Dec 2018 count, the period the model never saw. Each row compares Nifty's average forward return with the average over all days. The interval is a 90% bootstrap (1,000 resamples). "Clear of zero" means the interval excludes zero.
+
+| Regime | Ahead | Days | Avg return | Share up | vs all days | 90% interval | Clear of zero? |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | :---: |
+| Calm uptrend | 5 d | 716 | +0.10% | 51.7% | -0.16% | -0.30% to -0.03% | yes |
+| Choppy / transition | 5 d | 241 | +0.58% | 61.4% | +0.32% | +0.05% to +0.58% | yes |
+| Grinding down | 5 d | 774 | +0.22% | 57.1% | -0.03% | -0.20% to +0.12% | no |
+| High-volatility stress | 5 d | 225 | +0.52% | 59.6% | +0.27% | -0.25% to +0.73% | no |
+| Calm uptrend | 20 d | 715 | +0.06% | 59.9% | -0.97% | -1.27% to -0.62% | yes |
+| Choppy / transition | 20 d | 239 | +2.08% | 72.0% | +1.05% | +0.59% to +1.50% | yes |
+| Grinding down | 20 d | 762 | +1.08% | 57.3% | +0.06% | -0.27% to +0.40% | no |
+| High-volatility stress | 20 d | 225 | +2.79% | 72.4% | +1.76% | +0.98% to +2.53% | yes |
+
+**The honest reading.** After high-volatility days, Nifty's next 20 trading days were higher on average than after a typical day. That is a rebound pattern, not a trading signal. It rests on a handful of stress episodes in a mostly rising market, and neighbouring days share most of their window, so the intervals are too narrow. Nothing here shows a reliable edge in direction.
 
 ## Methodology
 
@@ -178,8 +244,11 @@ regime-radar/
 ├── .github/
 │   └── workflows/
 │       └── update.yml        # Scheduled weekday data refresh
+├── assets/
+│   └── favicon.png           # Browser tab icon
 ├── data/
 │   └── prices.parquet        # Stored daily market prices
+├── docs/img/                 # README banner and screenshots
 ├── regime_radar/
 │   ├── config.py             # Paths, tickers and model settings
 │   ├── fetch.py              # Downloading and validating market data
@@ -190,7 +259,9 @@ regime-radar/
 ├── sql/
 │   └── features.sql          # Rolling and forward feature calculations
 ├── tests/                    # Unit tests
+├── .streamlit/config.toml    # Light theme
 ├── app.py                    # Streamlit dashboard
+├── LICENSE                   # MIT
 ├── NOTES.md                  # Research notes and latest data warnings
 ├── PLAN.md                   # Project plan and decisions
 ├── pyproject.toml             # Project metadata and dependencies
@@ -203,12 +274,18 @@ The GitHub Actions workflow in `.github/workflows/update.yml` runs on a weekday 
 
 The workflow depends on external data availability and GitHub Actions permissions. A scheduled run does not guarantee that a provider has published new market data.
 
+## License
+
+Released under the [MIT License](LICENSE).
+
 ## Author
 
-**Nikhil Chandwani**
+**Built by [Nikhil Chandwani](https://github.com/iamnikhil-adev)**
 
-- GitHub: [@iamnikhil-adev](https://github.com/iamnikhil-adev)
+[LinkedIn](https://www.linkedin.com/in/nikhil-chandwani/) · [Instagram](https://www.instagram.com/i.am.nikhil._/) · [chandwani.n.m@gmail.com](mailto:chandwani.n.m@gmail.com)
 
 ---
 
 *Regime Radar is an independent educational project. Market data may be delayed, incomplete or inaccurate. Nothing in this repository should be interpreted as financial advice or a recommendation to buy or sell any security.*
+
+<p align="center">Built by <a href="https://github.com/iamnikhil-adev"><b>Nikhil Chandwani</b></a> · <a href="https://www.linkedin.com/in/nikhil-chandwani/">LinkedIn</a> · <a href="https://www.instagram.com/i.am.nikhil._/">Instagram</a> · <a href="mailto:chandwani.n.m@gmail.com">Email</a></p>
