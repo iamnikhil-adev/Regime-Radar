@@ -29,5 +29,4 @@ After high-volatility days, Nifty's next 20 trading days were higher on average 
 - Suspicious move, kept: oil 2020-04-21 45%
 - Suspicious move, kept: oil 2020-04-22 38%
 - Suspicious move, kept: oil 2020-04-30 25%
-- USD/INR cross-check skipped: Frankfurter unavailable (ReadTimeout)
 <!-- data-warnings:end -->
