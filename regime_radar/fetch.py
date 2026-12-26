@@ -4,7 +4,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from regime_radar.config import NOTES, START, TICKERS
+from regime_radar.config import NOTES, REQUIRED, START, TICKERS
 
 JUMP = 0.25  # one-day move that gets flagged
 FX_TOLERANCE = 0.015  # median gap vs ECB that triggers a warning
@@ -19,7 +19,8 @@ def download() -> pd.DataFrame:
             raw = yf.download(list(TICKERS.values()), start=START, auto_adjust=True, progress=False)["Close"]
         except Exception:
             raw = None
-        if raw is not None and not raw.empty:
+        # a partial result (e.g. one ticker hit a locked yfinance cache) is retried too
+        if raw is not None and not raw.empty and all(raw.get(TICKERS[t], pd.Series(dtype=float)).notna().any() for t in REQUIRED):
             break
         if attempt == 0:
             time.sleep(30)

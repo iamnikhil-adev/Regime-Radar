@@ -28,3 +28,16 @@ def test_validate_drops_dupes_flags_jump_keeps_it():
 def test_vix_jump_not_flagged():
     df = pd.DataFrame({"date": [d(1), d(2)], "ticker": ["vix_in"] * 2, "close": [10.0, 20.0]})
     assert validate(df)[1].empty
+
+
+def test_download_retries_when_a_required_ticker_is_missing(monkeypatch):
+    from regime_radar import fetch
+    from regime_radar.config import REQUIRED, TICKERS
+
+    idx = pd.to_datetime(["2024-01-01", "2024-01-02"])
+    full = pd.DataFrame({t: [1.0, 2.0] for t in TICKERS.values()}, index=idx)
+    partial = full.drop(columns=TICKERS["usdinr"])  # what a locked yfinance cache leaves behind
+    calls = iter([partial, full])
+    monkeypatch.setattr(fetch.yf, "download", lambda *a, **k: {"Close": next(calls)})
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    assert set(REQUIRED) <= set(fetch.download()["ticker"])
